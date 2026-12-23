@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=<%= job.name %>
+#SBATCH --time=<%= resources$walltime %>
+#SBATCH --nodes=<%= resources$nodes %>
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=<%= resources$cpus_per_task %>
+#SBATCH --mem=<%= resources$mem %>
+#SBATCH --threads-per-core=1
+#SBATCH --exclusive
+#SBATCH --account=def-fouimet
+set -eo pipefail
+# Optional batchtools template mode. Production invokes the rank path below.
+if (( $# == 0 )); then
+    module load StdEnv/2023 r/4.3.1
+    export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+    exec Rscript --vanilla -e 'batchtools::doJobCollection("<%= uri %>")'
+fi
+set -u
+cd -- "${SLURM_SUBMIT_DIR:?}"
+[[ $# == 1 && $1 =~ ^(benchmark|simulate|reduce)$ && ${SLURM_LOCALID:?} == 0 ]]
+[[ ${SLURM_PROCID:?} =~ ^[0-9]+$ && $SLURM_PROCID -lt $SLURM_NTASKS ]]
+printf '%s on %s, rank %s, %s local workers\n' "$1" "$(hostname)" "$SLURM_PROCID" "$SLURM_CPUS_PER_TASK"
+exec Rscript --vanilla run.R "$1"
